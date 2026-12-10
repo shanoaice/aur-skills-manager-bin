@@ -1,0 +1,35 @@
+name: Bump skills-manager-bin
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check upstream
+        id: upstream
+        run: |
+          tag=$(curl -fsSL https://api.github.com/repos/xingkongliang/skills-manager/releases/latest | jq -r .tag_name)
+          ver=${tag#v}
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          if [ "$ver" != "$(grep -Po '^pkgver=\K.*' PKGBUILD)" ]; then echo "new=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Update PKGBUILD
+        if: steps.upstream.outputs.new == 'true'
+        run: sed -i "s/^pkgver=.*/pkgver=${{ steps.upstream.outputs.ver }}/; s/^pkgrel=.*/pkgrel=1/" PKGBUILD
+
+      - name: Publish to the AUR
+        if: steps.upstream.outputs.new == 'true'
+        uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
+        with:
+          pkgname: skills-manager-bin
+          pkgbuild: ./PKGBUILD
+          updpkgsums: true
+          commit_username: Shanoa Ice
+          commit_email: 25174488+shanoaice@users.noreply.github.com
+          commit_message: "skills-manager-bin: update to ${{ steps.upstream.outputs.ver }}"
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
